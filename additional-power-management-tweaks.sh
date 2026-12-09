@@ -37,8 +37,7 @@
 #        (via Polkit rule), restored on AC / Battery
 #   8. User & Root Cgroup v2 Memory, Swap, Scheduling & THP / Compaction Tweaks:
 #      - background.slice cpu.idle=1 (SCHED_IDLE) and io.prio.class=idle on Battery / Low Battery
-#      - background.slice memory.swap.high=max (avoids mem_cgroup_handle_over_high PSI throttling / systemd-oomd kills) & 64M cold-page ZRAM reclaim on Battery / Low Battery
-#      - Root cgroup memory.reclaim (128M on Battery, 256M on Low Battery)
+#      - background.slice memory.swap.high=max (avoids mem_cgroup_handle_over_high PSI throttling / systemd-oomd kills)
 #      - Transparent Huge Pages (THP): always on AC, madvise on Battery / Low Battery
 #      - Kernel VM writeback & laptop_mode: 15s / 0 on AC, 60s / 5 on Battery, 90s / 5 + RAM compaction on Low Battery
 #   9. PipeWire Audio Buffer Quantum & HDA Codec Power Save:
@@ -89,12 +88,12 @@ Modes:
                               - Platform & GPU: ACPI profile=low-power, Radeon iGPU DPM=low
                               - PCIe ASPM & Runtime PM: policy=powersave, PCI/NVMe/USB power/control=auto
                               - Audio: HDA power_save=1, PipeWire force-quantum=0 (dynamic)
-                              - Kernel VM & THP: writeback=6000cs (60s), laptop_mode=5, THP=madvise, 128M global ZRAM reclaim
+                              - Kernel VM & THP: writeback=6000cs (60s), laptop_mode=5, THP=madvise
                               - KWin visual & animation effects: disabled (instant rendering)
                               - KDED background watchers: unloaded
                               - Bluetooth: blocked if no device is connected, Keyboard backlight: off
                               - Timers & Services: arch-update paused; boosters, KDE Connect & PSD active
-                              - background.slice cgroup: SCHED_IDLE CPU/IO, swap=max & 64M ZRAM reclaim
+                              - background.slice cgroup: SCHED_IDLE CPU/IO, swap=max
                               - Color scheme: switched to BreezeDark for ABM
 
   low_battery, "low battery", low-battery, low
@@ -103,7 +102,7 @@ Modes:
                               - Display dimming: 80%
                               - CPU: boost=0, EPP=power, SMT=off, max frequency capped at 2.0 GHz
                               - PCIe ASPM: policy=powersupersave
-                              - Kernel VM: writeback=9000cs (90s), 256M global ZRAM reclaim & physical RAM compaction
+                              - Kernel VM: writeback=9000cs (90s) & physical RAM compaction
                               - IdeaPad USB standby charging: disabled
                               - User & System Services: boosters, KDE Connect, PSD, CUPS, Avahi & Libvirt stopped
                               - PipeWire force-quantum: 2048 (large power-saving buffer)
@@ -143,8 +142,6 @@ case "$MODE" in
         BG_CPU_IDLE=0
         BG_IO_PRIO="no-change"
         BG_SWAP_HIGH="max"
-        BG_RECLAIM=""
-        ROOT_CGROUP_RECLAIM=""
         THP_ENABLED="always"
         THP_DEFRAG="defer+madvise"
         VM_WRITEBACK_CENTISECS=1500
@@ -181,8 +178,6 @@ case "$MODE" in
         BG_CPU_IDLE=1
         BG_IO_PRIO="idle"
         BG_SWAP_HIGH="max"
-        BG_RECLAIM="64M"
-        ROOT_CGROUP_RECLAIM="128M"
         THP_ENABLED="madvise"
         THP_DEFRAG="madvise"
         VM_WRITEBACK_CENTISECS=6000
@@ -219,8 +214,6 @@ case "$MODE" in
         BG_CPU_IDLE=1
         BG_IO_PRIO="idle"
         BG_SWAP_HIGH="max"
-        BG_RECLAIM="64M"
-        ROOT_CGROUP_RECLAIM="256M"
         THP_ENABLED="madvise"
         THP_DEFRAG="madvise"
         VM_WRITEBACK_CENTISECS=9000
@@ -565,16 +558,6 @@ if [[ -d "$USER_BG_SLICE" ]]; then
     [[ -w "$USER_BG_SLICE/cpu.idle" ]] && echo "$BG_CPU_IDLE" > "$USER_BG_SLICE/cpu.idle" 2>/dev/null || true
     [[ -w "$USER_BG_SLICE/io.prio.class" ]] && echo "$BG_IO_PRIO" > "$USER_BG_SLICE/io.prio.class" 2>/dev/null || true
     [[ -w "$USER_BG_SLICE/memory.swap.high" ]] && echo "$BG_SWAP_HIGH" > "$USER_BG_SLICE/memory.swap.high" 2>/dev/null || true
-    if [[ -n "$BG_RECLAIM" && -w "$USER_BG_SLICE/memory.reclaim" ]]; then
-        echo "Reclaiming ${BG_RECLAIM} of cold pages from background.slice into ZRAM..."
-        echo "$BG_RECLAIM" > "$USER_BG_SLICE/memory.reclaim" 2>/dev/null || true
-    fi
-fi
-
-# Root Cgroup v2 Global Cold-Page Reclaim (writable via udev rule)
-if [[ -n "$ROOT_CGROUP_RECLAIM" && -w /sys/fs/cgroup/memory.reclaim ]]; then
-    echo "Reclaiming ${ROOT_CGROUP_RECLAIM} of cold pages across root cgroup into ZRAM..."
-    echo "$ROOT_CGROUP_RECLAIM" > /sys/fs/cgroup/memory.reclaim 2>/dev/null || true
 fi
 
 # Transparent Huge Pages (THP) mode & defrag (writable via udev rule)
@@ -603,7 +586,7 @@ else
 fi
 
 if [[ "$BG_CPU_IDLE" == "1" ]]; then
-    NOTIFY_CHANGES+=("Memory & VM: THP=${THP_ENABLED}, writeback=$((VM_WRITEBACK_CENTISECS / 100))s, ZRAM reclaim (${ROOT_CGROUP_RECLAIM})")
+    NOTIFY_CHANGES+=("Memory & VM: THP=${THP_ENABLED}, writeback=$((VM_WRITEBACK_CENTISECS / 100))s")
 elif [[ "$MODE" == "ac" ]]; then
     NOTIFY_CHANGES+=("Memory & VM: THP=${THP_ENABLED}, writeback=15s, normal cgroups")
 fi
