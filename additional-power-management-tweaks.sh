@@ -37,7 +37,7 @@
 #        (via Polkit rule), restored on AC / Battery
 #   8. User & Root Cgroup v2 Memory, Swap, Scheduling & THP / Compaction Tweaks:
 #      - background.slice cpu.idle=1 (SCHED_IDLE) and io.prio.class=idle on Battery / Low Battery
-#      - background.slice memory.swap.high=512M & 64M cold-page ZRAM reclaim on Battery / Low Battery
+#      - background.slice memory.swap.high=max (avoids mem_cgroup_handle_over_high PSI throttling / systemd-oomd kills) & 64M cold-page ZRAM reclaim on Battery / Low Battery
 #      - Root cgroup memory.reclaim (128M on Battery, 256M on Low Battery)
 #      - Transparent Huge Pages (THP): always on AC, madvise on Battery / Low Battery
 #      - Kernel VM writeback & laptop_mode: 15s / 0 on AC, 60s / 5 on Battery, 90s / 5 + RAM compaction on Low Battery
@@ -94,7 +94,7 @@ Modes:
                               - KDED background watchers: unloaded
                               - Bluetooth: blocked if no device is connected, Keyboard backlight: off
                               - Timers & Services: arch-update paused; boosters, KDE Connect & PSD active
-                              - background.slice cgroup: SCHED_IDLE CPU/IO, 512M swap cap & 64M ZRAM reclaim
+                              - background.slice cgroup: SCHED_IDLE CPU/IO, swap=max & 64M ZRAM reclaim
                               - Color scheme: switched to BreezeDark for ABM
 
   low_battery, "low battery", low-battery, low
@@ -180,7 +180,7 @@ case "$MODE" in
         PAUSE_SYSTEM_SERVICES=false
         BG_CPU_IDLE=1
         BG_IO_PRIO="idle"
-        BG_SWAP_HIGH="512M"
+        BG_SWAP_HIGH="max"
         BG_RECLAIM="64M"
         ROOT_CGROUP_RECLAIM="128M"
         THP_ENABLED="madvise"
@@ -218,7 +218,7 @@ case "$MODE" in
         PAUSE_SYSTEM_SERVICES=true
         BG_CPU_IDLE=1
         BG_IO_PRIO="idle"
-        BG_SWAP_HIGH="512M"
+        BG_SWAP_HIGH="max"
         BG_RECLAIM="64M"
         ROOT_CGROUP_RECLAIM="256M"
         THP_ENABLED="madvise"
